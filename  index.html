@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Connect Drop</title>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #1a1a1a;
+      color: #ffffff;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+      touch-action: manipulation;
+    }
+    #game-wrapper {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+    canvas {
+      display: block;
+      touch-action: none;
+    }
+    .ui-layer {
+      position: absolute;
+      inset: 0;
+      display: none;
+      width: 100%;
+      height: 100%;
+      z-index: 10;
+    }
+    .ui-layer.active {
+      display: flex;
+    }
+    .center {
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+    }
+    .top-bar {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 16px;
+      z-index: 5;
+      pointer-events: none;
+    }
+    .top-bar > * {
+      pointer-events: auto;
+    }
+    .turn-badge {
+      background: rgba(0,0,0,0.6);
+      border-radius: 999px;
+      padding: 8px 14px;
+      font-weight: 700;
+      font-size: 14px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      border: 2px solid rgba(255,255,255,0.15);
+    }
+    .turn-badge .dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+    .score-strip {
+      background: rgba(0,0,0,0.6);
+      border-radius: 999px;
+      padding: 8px 14px;
+      font-weight: 700;
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      border: 2px solid rgba(255,255,255,0.15);
+    }
+    .score-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .score-dot-red { width: 10px; height: 10px; border-radius: 50%; background: #e53e3e; display:inline-block; }
+    .score-dot-blue { width: 10px; height: 10px; border-radius: 50%; background: #3182ce; display:inline-block; }
+    .bottom-bar {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+      z-index: 5;
+      pointer-events: none;
+    }
+    .bottom-bar > * {
+      pointer-events: auto;
+    }
+    .btn {
+      background: rgba(0,0,0,0.55);
+      color: #fff;
+      border: 2px solid rgba(255,255,255,0.25);
+      border-radius: 12px;
+      padding: 10px 14px;
+      font-weight: 700;
+      font-size: 14px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .btn:active {
+      transform: translateY(1px);
+      background: rgba(0,0,0,0.75);
+    }
+    .btn-small {
+      padding: 8px 10px;
+      font-size: 13px;
+    }
+    .menu-panel {
+      background: rgba(12,12,12,0.92);
+      border: 2px solid rgba(255,255,255,0.15);
+      border-radius: 20px;
+      padding: 24px 20px;
+      width: min(84vw, 440px);
+      text-align: center;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.6);
+    }
+    .menu-title {
+      font-size: 22px;
+      font-weight: 800;
+      margin-bottom: 6px;
+    }
+    .menu-sub {
+      font-size: 13px;
+      opacity: 0.8;
+      margin-bottom: 18px;
+    }
+    .menu-btn {
+      width: 100%;
+      margin: 8px 0;
+      padding: 14px;
+      font-size: 16px;
+      border-radius: 14px;
+      background: rgba(255,255,255,0.1);
+      border: 2px solid rgba(255,255,255,0.2);
+      color: #fff;
+      font-weight: 700;
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .menu-btn:active {
+      background: rgba(255,255,255,0.18);
+    }
+    .menu-btn.primary {
+      background: rgba(255,255,255,0.18);
+      border-color: rgba(255,255,255,0.35);
+    }
+    .choice-row {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+      margin: 10px 0;
+    }
+    .choice-btn {
+      flex: 1;
+      padding: 12px;
+      border-radius: 14px;
+      background: rgba(255,255,255,0.1);
+      border: 2px solid rgba(255,255,255,0.2);
+      color: #fff;
+      font-weight: 700;
+      font-size: 15px;
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .choice-btn.active {
+      background: rgba(255,255,255,0.25);
+      border-color: rgba(255,255,255,0.45);
+    }
+    .result-title {
+      font-size: 26px;
+      font-weight: 800;
+      margin-bottom: 8px;
+    }
+    .result-sub {
+      font-size: 14px;
+      opacity: 0.9;
+      margin-bottom: 18px;
+    }
+    .spinner {
+      width: 40px;
+      height: 40px;
+      border: 4px solid rgba(255,255,255,0.2);
+      border-top-color: #ffffff;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      margin-bottom: 12px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .muted .btn-mute { opacity: 0.6; }
+  </style>
+</head>
+<body>
+  <div id="game-wrapper">
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- Loading -->
+    <div id="ui-loading" class="ui-layer active center">
+      <div class="spinner"></div>
+      <div style="font-weight:700; font-size:16px;">Loading Connect Drop…</div>
+    </div>
+
+    <!-- Main Menu -->
+    <div id="ui-menu" class="ui-layer center">
+      <div class="menu-panel">
+        <div class="menu-title">Connect Drop</div>
+        <div class="menu-sub">Drop discs to connect four in a row</div>
+
+        <div style="text-align:left; font-weight:700; font-size:13px; margin:8px 0 6px; opacity:0.9;">Game Mode</div>
+        <div class="choice-row">
+          <button class="choice-btn active" id="btn-mode-1p" onclick="window.__game && window.__game.setMode('1p')">1P vs Bot</button>
+          <button class="choice-btn" id="btn-mode-2p" onclick="window.__game && window.__game.setMode('2p')">2P Pass & Play</button>
+        </div>
+
+        <div id="difficulty-block" style="display:block;">
+          <div style="text-align:left; font-weight:700; font-size:13px; margin:12px 0 6px; opacity:0.9;">Difficulty</div>
+          <div class="choice-row">
+            <button class="choice-btn active" id="btn-diff-easy" onclick="window.__game && window.__game.setDifficulty('easy')">Easy</button>
+            <button class="choice-btn" id="btn-diff-smart" onclick="window.__game && window.__game.setDifficulty('smart')">Smart</button>
+          </div>
+
+          <div style="text-align:left; font-weight:700; font-size:13px; margin:12px 0 6px; opacity:0.9;">You play as</div>
+          <div class="choice-row">
+            <button class="choice-btn active" id="btn-color-red" onclick="window.__game && window.__game.setPlayerColor('red')">Red (First)</button>
+            <button class="choice-btn" id="btn-color-blue" onclick="window.__game && window.__game.setPlayerColor('blue')">Blue (Second)</button>
+          </div>
+        </div>
+
+        <button class="menu-btn primary" style="margin-top:14px;" onclick="window.__game && window.__game.startGame()">Start Game</button>
+      </div>
+    </div>
+
+    <!-- In-game HUD -->
+    <div id="ui-hud" class="ui-layer" style="pointer-events:none;">
+      <div class="top-bar">
+        <div class="turn-badge" id="turn-badge">
+          <span class="dot" id="turn-dot" style="background:#e53e3e;"></span>
+          <span id="turn-text">Red’s turn</span>
+        </div>
+        <div class="score-strip">
+          <div class="score-item"><span class="score-dot-red"></span> <span id="score-red">0</span></div>
+          <div class="score-item"><span class="score-dot-blue"></span> <span id="score-blue">0</span></div>
+          <div class="score-item">Draws <span id="score-draws">0</span></div>
+        </div>
+        <button class="btn btn-small" id="btn-mute" onclick="window.__game && window.__game.toggleMute()" title="Mute">🔊</button>
+      </div>
+      <div class="bottom-bar">
+        <button class="btn" onclick="window.__game && window.__game.restartRound()">🔄 Restart</button>
+        <button class="btn" onclick="window.__game && window.__game.newRound()">➡ New Round</button>
+      </div>
+    </div>
+
+    <!-- Pause -->
+    <div id="ui-pause" class="ui-layer center">
+      <div class="menu-panel">
+        <div class="menu-title">Paused</div>
+        <button class="menu-btn primary" onclick="window.__game && window.__game.resumeGame()">Resume</button>
+        <button class="menu-btn" onclick="window.__game && window.__game.backToMenu()">Main Menu</button>
+      </div>
+    </div>
+
+    <!-- Result -->
+    <div id="ui-result" class="ui-layer center">
+      <div class="menu-panel">
+        <div class="result-title" id="result-title">Red Wins!</div>
+        <div class="result-sub" id="result-sub">Nice connection</div>
+        <button class="menu-btn primary" onclick="window.__game && window.__game.newRound()">New Round</button>
+        <button class="menu-btn" onclick="window.__game && window.__game.restartRound()">Restart Round</button>
+        <button class="menu-btn" onclick="window.__game && window.__game.backToMenu()">Main Menu</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://www.the9bit.com/lib/v1/lib.js"></script>
+  <script src="config.js"></script>
+  <script src="assets.js"></script>
+  <script src="main.js"></script>
+</body>
+</html>

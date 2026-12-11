@@ -2,6 +2,41 @@
   'use strict';
 
   // =========================
+  // Firebase & Telegram Config
+  // =========================
+  const FIREBASE_CONFIG = {
+    apiKey: "AIzaSyBVZJ7JiHpqT2zKnDxr1NHUAXmc3oM-cgk",
+    authDomain: "dooz-3a179.firebaseapp.com",
+    databaseURL: "https://dooz-3a179-default-rtdb.firebaseio.com",
+    projectId: "dooz-3a179",
+    storageBucket: "dooz-3a179.firebasestorage.app",
+    messagingSenderId: "42331374775",
+    appId: "1:42331374775:web:2cf5b3846afce52defb932",
+    measurementId: "G-P30K6B3212"
+  };
+
+  const TG_BOT_USERNAME = "Chekersssssss_bot";
+  const TG_APP_SHORT_NAME = "";
+
+  const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+  if (tg) {
+    tg.ready();
+    tg.expand();
+  }
+
+  let db = null;
+  try {
+    if (window.firebase) {
+      if (!firebase.apps.length) {
+        firebase.initializeApp(FIREBASE_CONFIG);
+      }
+      db = firebase.database();
+    }
+  } catch (err) {
+    console.warn("Firebase init error:", err);
+  }
+
+  // =========================
   // Global state
   // =========================
   const canvas = document.getElementById('gameCanvas');
@@ -15,7 +50,7 @@
   let fallingDiscs = [];
   let winningCells = [];
   let turn = 'red';
-  let gameMode = '1p';
+  let gameMode = '1p'; // '1p' | '2p' | 'online'
   let aiDifficulty = 'easy';
   let playerColor = 'red';
   let aiColor = 'blue';
@@ -31,6 +66,10 @@
   let animTime = 0;
   let animId = null;
   let loadDone = false;
+
+  let onlineRoomId = null;
+  let roomRef = null;
+  let isSyncingRemote = false;
 
   // =========================
   // DOM refs
@@ -50,10 +89,6 @@
   // =========================
   // Utilities
   // =========================
-  function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
-  function lerp(a, b, t) { return a + (b - a) * t; }
-  function dist(x1, y1, x2, y2) { const dx = x1 - x2, dy = y1 - y2; return Math.sqrt(dx * dx + dy * dy); }
-
   function setActive(el, active) {
     if (!el) return;
     if (active) el.classList.add('active');
@@ -71,7 +106,14 @@
 
   function updateTurnUI() {
     if (turnDot) turnDot.style.background = turn === 'red' ? '#e53e3e' : '#3182ce';
-    if (turnText) turnText.textContent = (turn === 'red' ? 'Red' : 'Blue') + '’s turn';
+    if (turnText) {
+      const base = (turn === 'red' ? 'Red' : 'Blue') + '’s turn';
+      if (gameMode === 'online') {
+        turnText.textContent = base + ' (You: ' + playerColor.toUpperCase() + ')';
+      } else {
+        turnText.textContent = base;
+      }
+    }
   }
 
   function updateScoreUI() {
@@ -105,6 +147,31 @@
 
   function nextColor(c) { return c === 'red' ? 'blue' : 'red'; }
 
+  function canPlayerAct() {
+    if (!loadDone || isGameOver || isPaused) return false;
+    if (gameMode === '1p' && turn !== playerColor) return false;
+    if (gameMode === 'online' && (!roomRef || turn !== playerColor)) return false;
+    return true;
+  }
+
+  function safePlaySound(name, opts) {
+    if (!isMuted && window.lib && typeof lib.playSound === 'function') {
+      try { lib.playSound(name, opts); } catch (_) {}
+    }
+  }
+
+  function safePlayMusic(name, opts) {
+    if (!isMuted && window.lib && typeof lib.playMusic === 'function') {
+      try { lib.playMusic(name, opts); } catch (_) {}
+    }
+  }
+
+  function safeStopMusic() {
+    if (window.lib && typeof lib.stopMusic === 'function') {
+      try { lib.stopMusic(); } catch (_) {}
+    }
+  }
+
   function preloadImages(cb) {
     const ids = [
       'disc_red_token','disc_blue_token','disc_preview_shadow','win_highlight_ring_red','win_highlight_ring_blue',
@@ -120,11 +187,14 @@
     }
 
     ids.forEach(id => {
-      const a = lib.getAsset(id);
+      const a = (window.lib && typeof lib.getAsset === 'function')
+        ? lib.getAsset(id)
+        : (window.assets ? window.assets[id] : null);
       const url = a && a.url ? a.url : '';
       if (!url) { failed++; tryFinish(); return; }
 
       const img = new Image();
+      img.crossOrigin = 'anonymous';
       img.onload = function() { images[id] = img; loaded++; tryFinish(); };
       img.onerror = function() { failed++; tryFinish(); };
       img.src = url;
@@ -135,7 +205,137 @@
         failed += (total - loaded - failed);
         tryFinish();
       }
-    }, 8000);
+    }, 5000);
+  }
+
+  // =========================
+  // Online Multiplayer (Firebase)
+  // =========================
+  function getInviteLink(roomId) {
+    if (TG_APP_SHORT_NAME) {
+      return `https://t.me/${TG_BOT_USERNAME}/${TG_APP_SHORT_NAME}?startapp=${roomId}`;
+    }
+    return `https://t.me/${TG_BOT_USERNAME}?startapp=${roomId}`;
+  }
+
+  function createInviteRoom() {
+    if (!db) {
+      alert("Firebase database not ready.");
+      return;
+    }
+    onlineRoomId = 'room_' + Math.random().toString(36).substring(2, 8);
+    playerColor = 'red';
+    roomRef = db.ref('rooms/' + onlineRoomId);
+
+    const initialBoard = [];
+    for (let c = 0; c < COLS; c++) {
+      initialBoard[c] = [];
+      for (let r = 0; r < ROWS; r++) initialBoard[c][r] = null;
+    }
+
+    roomRef.set({
+      board: initialBoard,
+      turn: 'red',
+      players: { red: true, blue: false },
+      updatedAt: Date.now()
+    });
+
+    const link = getInviteLink(onlineRoomId);
+    const input = document.getElementById('invite-link-input');
+    const statusEl = document.getElementById('online-status');
+    if (input) {
+      input.value = link;
+      input.select();
+    }
+    if (statusEl) statusEl.textContent = 'Room created! Share link with friend:';
+
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(link).catch(() => {});
+    }
+
+    listenToRoom(onlineRoomId);
+  }
+
+  function shareInviteTelegram() {
+    if (!onlineRoomId) createInviteRoom();
+    const link = getInviteLink(onlineRoomId);
+    const text = encodeURIComponent('بیا بازی Connect Drop رو دو نفره بزنیم!');
+    const shareUrl = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${text}`;
+
+    if (tg && typeof tg.openTelegramLink === 'function') {
+      tg.openTelegramLink(shareUrl);
+    } else {
+      window.open(shareUrl, '_blank');
+    }
+  }
+
+  function joinInviteRoom(roomId) {
+    if (!db) return;
+    gameMode = 'online';
+    setMode('online');
+    onlineRoomId = roomId;
+    playerColor = 'blue';
+    roomRef = db.ref('rooms/' + roomId);
+
+    const input = document.getElementById('invite-link-input');
+    const statusEl = document.getElementById('online-status');
+    if (input) input.value = getInviteLink(roomId);
+    if (statusEl) statusEl.textContent = 'Connected to room: ' + roomId;
+
+    roomRef.child('players/blue').set(true);
+    listenToRoom(roomId);
+    showScreen('hud');
+    resetBoard();
+  }
+
+  function listenToRoom(roomId) {
+    if (!db) return;
+    db.ref('rooms/' + roomId).off();
+    db.ref('rooms/' + roomId).on('value', (snap) => {
+      const data = snap.val();
+      if (!data || !data.board) return;
+
+      isSyncingRemote = true;
+      for (let c = 0; c < COLS; c++) {
+        for (let r = 0; r < ROWS; r++) {
+          board[c][r] = (data.board[c] && data.board[c][r]) ? data.board[c][r] : null;
+        }
+      }
+      turn = data.turn || 'red';
+      updateTurnUI();
+
+      winningCells = [];
+      isGameOver = false;
+      for (let c = 0; c < COLS; c++) {
+        for (let r = 0; r < ROWS; r++) {
+          if (board[c][r]) {
+            const w = checkWinAt(c, r);
+            if (w) {
+              winningCells = w;
+              isGameOver = true;
+              const titleEl = document.getElementById('result-title');
+              const subEl = document.getElementById('result-sub');
+              if (titleEl) titleEl.textContent = (board[c][r] === 'red' ? 'Red' : 'Blue') + ' Wins!';
+              if (subEl) subEl.textContent = 'Four in a row connected!';
+              showScreen('result');
+              isSyncingRemote = false;
+              return;
+            }
+          }
+        }
+      }
+
+      if (isBoardFull()) {
+        isGameOver = true;
+        const titleEl = document.getElementById('result-title');
+        const subEl = document.getElementById('result-sub');
+        if (titleEl) titleEl.textContent = 'Draw!';
+        if (subEl) subEl.textContent = 'The board is full with no winner.';
+        showScreen('result');
+      }
+
+      isSyncingRemote = false;
+    });
   }
 
   // =========================
@@ -153,7 +353,6 @@
     canvas.width = Math.round(w * dpr);
     canvas.height = Math.round(h * dpr);
 
-    // Use a fixed logical coordinate system equal to CSS pixels.
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     const marginX = 12;
@@ -191,36 +390,27 @@
   }
 
   function onPointerMove(e) {
-    if (!loadDone || isGameOver || isPaused) return;
-    if (gameMode === '1p' && turn !== playerColor) return;
-
+    if (!canPlayerAct()) return;
     const t = e.changedTouches ? e.changedTouches[0] : e;
     if (!t) return;
-
     hoveredCol = getColumnFromPointer(t.clientX, t.clientY);
     pointerActive = true;
   }
 
   function onPointerDown(e) {
-    if (!loadDone || isGameOver || isPaused) return;
-    if (gameMode === '1p' && turn !== playerColor) return;
-
-    // Prevent scrolling/gesture on touch.
+    if (!canPlayerAct()) return;
     if (e && e.cancelable) e.preventDefault();
-
     const t = e.changedTouches ? e.changedTouches[0] : e;
     if (!t) return;
 
     const col = getColumnFromPointer(t.clientX, t.clientY);
     if (col >= 0 && !isColFull(col)) {
-      if (!isMuted) lib.playSound('tap_sound', { volume: 0.9 });
+      safePlaySound('tap_sound', { volume: 0.9 });
       dropDisc(col, turn);
     }
   }
 
-  function onPointerUp() {
-    // no-op; pointerActive reset on cancel
-  }
+  function onPointerUp() {}
 
   function onPointerCancel() {
     hoveredCol = -1;
@@ -229,15 +419,12 @@
 
   function attachInput() {
     if (!canvas) return;
-
     canvas.addEventListener('touchstart', onPointerDown, { passive: false });
     canvas.addEventListener('touchmove', onPointerMove, { passive: false });
     canvas.addEventListener('touchend', onPointerUp, { passive: true });
     canvas.addEventListener('touchcancel', onPointerCancel, { passive: true });
-
     canvas.addEventListener('mousemove', onPointerMove, { passive: true });
     canvas.addEventListener('mousedown', onPointerDown, { passive: true });
-
     window.addEventListener('resize', resize);
   }
 
@@ -264,6 +451,14 @@
     board[col][row] = color;
     turn = nextColor(color);
     updateTurnUI();
+
+    if (gameMode === 'online' && roomRef && !isSyncingRemote) {
+      roomRef.update({
+        board: board,
+        turn: turn,
+        updatedAt: Date.now()
+      });
+    }
   }
 
   function isBoardFull() {
@@ -278,14 +473,11 @@
     const color = board[col][row];
     if (!color) return null;
 
-    const dirs = [
-      [1,0], [0,1], [1,1], [1,-1]
-    ];
+    const dirs = [[1,0], [0,1], [1,1], [1,-1]];
 
     for (const [dx, dy] of dirs) {
       const cells = [[col, row]];
 
-      // forward
       for (let k = 1; k < WIN_LENGTH; k++) {
         const c = col + dx * k;
         const r = row + dy * k;
@@ -294,7 +486,6 @@
         cells.push([c, r]);
       }
 
-      // backward
       for (let k = 1; k < WIN_LENGTH; k++) {
         const c = col - dx * k;
         const r = row - dy * k;
@@ -343,13 +534,13 @@
         d.landed = true;
         d.t = 0;
 
-        if (!isMuted) lib.playSound('drop_thunk', { volume: 0.9 });
+        safePlaySound('drop_thunk', { volume: 0.9 });
 
         const win = checkWinAt(d.col, d.row);
         if (win) {
           winningCells = win;
           isGameOver = true;
-          if (!isMuted) lib.playSound('connect_win', { volume: 1.0 });
+          safePlaySound('connect_win', { volume: 1.0 });
           highlightResult(d.color);
           return;
         }
@@ -360,14 +551,12 @@
           return;
         }
 
-        // AI turn trigger after disc settles enough to be "landed".
         if (gameMode === '1p' && turn !== playerColor && !isGameOver) {
           requestAI();
         }
       }
     }
 
-    // remove settled after small settle animation
     for (let i = fallingDiscs.length - 1; i >= 0; i--) {
       const d = fallingDiscs[i];
       if (d.landed) {
@@ -382,7 +571,7 @@
   // =========================
   function requestAI() {
     setTimeout(() => {
-      if (isGameOver || isPaused) return;
+      if (isGameOver || isPaused || gameMode !== '1p') return;
       const col = aiPick();
       if (col >= 0) dropDisc(col, aiColor);
     }, 450);
@@ -394,7 +583,6 @@
     if (avail.length === 0) return -1;
 
     if (aiDifficulty === 'smart') {
-      // immediate win
       for (const c of avail) {
         const r = colHeight(c);
         board[c][r] = aiColor;
@@ -403,7 +591,6 @@
         if (w) return c;
       }
 
-      // block opponent immediate win
       for (const c of avail) {
         const r = colHeight(c);
         board[c][r] = playerColor;
@@ -412,19 +599,14 @@
         if (w) return c;
       }
 
-      // heuristic: prefer center, avoid giving opponent a win next turn
       let best = -1;
       let bestScore = -Infinity;
 
       for (const c of avail) {
         const r = colHeight(c);
-        let sc = 0;
-        sc += (3 - Math.abs(c - 3)) * 10;
-
-        // simulate drop and evaluate
+        let sc = (3 - Math.abs(c - 3)) * 10;
         board[c][r] = aiColor;
 
-        // if opponent can win immediately after, heavily penalize
         let danger = false;
         for (let cc = 0; cc < COLS; cc++) {
           if (isColFull(cc)) continue;
@@ -436,7 +618,6 @@
         }
 
         board[c][r] = null;
-
         if (danger) sc -= 200;
         if (sc > bestScore) { bestScore = sc; best = c; }
       }
@@ -454,20 +635,10 @@
     const W = window.innerWidth;
     const H = window.innerHeight;
     ctx.clearRect(0, 0, W, H);
-
-    // background
     drawBackground(W, H);
-
-    // board area
     drawBoard(W, H);
-
-    // falling discs
     drawFallingDiscs();
-
-    // preview disc
     drawPreview();
-
-    // win highlights
     drawWinHighlights();
   }
 
@@ -478,7 +649,6 @@
       ctx.globalAlpha = 0.25;
       const iw = pat.width || 256;
       const ih = pat.height || 256;
-
       for (let y = 0; y < H; y += ih) {
         for (let x = 0; x < W; x += iw) {
           ctx.drawImage(pat, x, y, iw, ih);
@@ -496,21 +666,18 @@
     const boardW = COLS * cellSize;
     const boardH = ROWS * cellSize;
 
-    // base tray
     const tray = images['base_tray_dark_brown'];
     if (tray) {
       const pad = 8;
       ctx.drawImage(tray, x - pad, y - pad, boardW + pad * 2, boardH + pad * 2 + 10);
     }
 
-    // frame
     const frame = images['board_frame_yellow'];
     if (frame) {
       const pad = 6;
       ctx.drawImage(frame, x - pad, y - pad, boardW + pad * 2, boardH + pad * 2);
     }
 
-    // cells
     const slot = images['slot_cell'];
     for (let c = 0; c < COLS; c++) {
       for (let r = 0; r < ROWS; r++) {
@@ -533,7 +700,6 @@
       }
     }
 
-    // full column overlays
     for (let c = 0; c < COLS; c++) {
       if (isColFull(c)) {
         const cx = x + c * cellSize;
@@ -565,15 +731,13 @@
   }
 
   function drawPreview() {
-    if (!pointerActive || isGameOver || isPaused) return;
-    if (gameMode === '1p' && turn !== playerColor) return;
+    if (!pointerActive || !canPlayerAct()) return;
     if (hoveredCol < 0 || hoveredCol >= COLS) return;
     if (isColFull(hoveredCol)) return;
 
     const { x, y, cellSize, radius } = boardRect;
     const cx = x + hoveredCol * cellSize + cellSize * 0.5;
     const cy = y - cellSize * 0.5;
-
     const img = images['disc_preview_shadow'];
     const s = radius * 2.1;
 
@@ -648,19 +812,22 @@
     gameMode = mode;
     const b1 = document.getElementById('btn-mode-1p');
     const b2 = document.getElementById('btn-mode-2p');
+    const bOnline = document.getElementById('btn-mode-online');
     const diffBlock = document.getElementById('difficulty-block');
+    const inviteBox = document.getElementById('online-invite-box');
 
     if (b1) b1.classList.toggle('active', mode === '1p');
     if (b2) b2.classList.toggle('active', mode === '2p');
+    if (bOnline) bOnline.classList.toggle('active', mode === 'online');
+
     if (diffBlock) diffBlock.style.display = mode === '1p' ? 'block' : 'none';
+    if (inviteBox) inviteBox.style.display = mode === 'online' ? 'block' : 'none';
   }
 
   function setDifficulty(diff) {
     aiDifficulty = diff;
-
     const e = document.getElementById('btn-diff-easy');
     const s = document.getElementById('btn-diff-smart');
-
     if (e) e.classList.toggle('active', diff === 'easy');
     if (s) s.classList.toggle('active', diff === 'smart');
   }
@@ -668,20 +835,19 @@
   function setPlayerColor(color) {
     playerColor = color;
     aiColor = nextColor(color);
-
     const redBtn = document.getElementById('btn-color-red');
     const blueBtn = document.getElementById('btn-color-blue');
-
     if (redBtn) redBtn.classList.toggle('active', color === 'red');
     if (blueBtn) blueBtn.classList.toggle('active', color === 'blue');
   }
 
   function startGame() {
+    if (gameMode === 'online' && !roomRef) {
+      createInviteRoom();
+    }
     showScreen('hud');
     resetBoard();
-
-    if (!isMuted) lib.playMusic('background_music', { volume: 0.4 });
-
+    safePlayMusic('background_music', { volume: 0.4 });
     if (gameMode === '1p' && turn !== playerColor) requestAI();
   }
 
@@ -689,21 +855,21 @@
     isMuted = !isMuted;
     if (btnMute) btnMute.textContent = isMuted ? '🔇' : '🔊';
     document.body.classList.toggle('muted', isMuted);
-
-    if (isMuted) lib.stopMusic();
-    else lib.playMusic('background_music', { volume: 0.4 });
+    if (isMuted) safeStopMusic();
+    else safePlayMusic('background_music', { volume: 0.4 });
   }
 
   function restartRound() {
     showScreen('hud');
     resetBoard();
+    if (gameMode === 'online' && roomRef) {
+      roomRef.update({ board: board, turn: 'red', updatedAt: Date.now() });
+    }
     if (gameMode === '1p' && turn !== playerColor) requestAI();
   }
 
   function newRound() {
-    showScreen('hud');
-    resetBoard();
-    if (gameMode === '1p' && turn !== playerColor) requestAI();
+    restartRound();
   }
 
   function resumeGame() {
@@ -715,7 +881,7 @@
     isPaused = false;
     isGameOver = false;
     showScreen('menu');
-    if (!isMuted) lib.playMusic('menu_music', { volume: 0.4 });
+    safePlayMusic('menu_music', { volume: 0.4 });
   }
 
   // =========================
@@ -723,24 +889,29 @@
   // =========================
   function init() {
     resize();
-
-    // Ensure board is initialized early to avoid undefined access during first draw.
     resetBoard();
 
     preloadImages(() => {
       loadDone = true;
-      showScreen('menu');
-      if (!isMuted) lib.playMusic('menu_music', { volume: 0.4 });
+
+      const startParam = tg && tg.initDataUnsafe ? tg.initDataUnsafe.start_param : null;
+      if (startParam && startParam.startsWith('room_')) {
+        joinInviteRoom(startParam);
+      } else {
+        showScreen('menu');
+        safePlayMusic('menu_music', { volume: 0.4 });
+      }
+
       if (!animId) animId = requestAnimationFrame(tick);
     });
 
     attachInput();
   }
 
-  // expose controls
   window.__game = {
     setMode, setDifficulty, setPlayerColor,
-    startGame, toggleMute, restartRound, newRound, resumeGame, backToMenu
+    startGame, toggleMute, restartRound, newRound, resumeGame, backToMenu,
+    createInviteRoom, shareInviteTelegram, joinInviteRoom
   };
 
   init();

@@ -174,8 +174,23 @@
     let winner = null;
     let winningCells = [];
     let onlineRoomId = null;
-    let playerColor = "red"; // سازنده اتاق: red ، نفر دوم با لینک: blue
+    let playerColor = "red";
     let roomRef = null;
+    let botTimer = null;
+
+    function clearBotTimer() {
+      if (botTimer) {
+        clearTimeout(botTimer);
+        botTimer = null;
+      }
+    }
+
+    function detachOnlineListener() {
+      if (roomRef) {
+        roomRef.off();
+        roomRef = null;
+      }
+    }
 
     function createEmptyBoard() {
       return Array.from({ length: ROWS }, () => Array(COLS).fill(null));
@@ -198,7 +213,11 @@
     }
 
     function selectMode(mode) {
+      clearBotTimer();
       gameMode = mode;
+      if (mode !== "online") {
+        detachOnlineListener();
+      }
       document.getElementById("btn-mode-bot").classList.toggle("active", mode === "bot");
       document.getElementById("btn-mode-pass").classList.toggle("active", mode === "pass");
       document.getElementById("btn-mode-online").classList.toggle("active", mode === "online");
@@ -232,6 +251,7 @@
       document.getElementById("invite-link-input").value = link;
       document.getElementById("online-status").textContent = `اتاق ${roomId} ساخته شد. لینک را برای نفر دوم بفرستید.`;
 
+      detachOnlineListener();
       roomRef = db.ref("rooms/" + roomId);
       roomRef.set({
         board: serializeBoard(board),
@@ -261,6 +281,7 @@
       document.getElementById("invite-link-input").value = link;
       document.getElementById("online-status").textContent = `وارد اتاق ${roomId} شدید (شما: آبی).`;
 
+      detachOnlineListener();
       roomRef = db.ref("rooms/" + roomId);
       roomRef.child("players/blue").set(true).catch(() => {});
       listenToRoom(roomId);
@@ -305,9 +326,10 @@
     }
 
     function listenToRoom(roomId) {
-      if (roomRef) roomRef.off();
+      detachOnlineListener();
       roomRef = db.ref("rooms/" + roomId);
       roomRef.on("value", (snap) => {
+        if (gameMode !== "online") return;
         const data = snap.val();
         if (!data) return;
         board = deserializeBoard(data.board);
@@ -327,6 +349,7 @@
     }
 
     function startGameFromMenu() {
+      clearBotTimer();
       if (gameMode === "online") {
         if (!onlineRoomId) {
           createOnlineRoom();
@@ -337,6 +360,7 @@
         return;
       }
 
+      detachOnlineListener();
       playerColor = "red";
       board = createEmptyBoard();
       currentTurn = "red";
@@ -348,10 +372,12 @@
     }
 
     function backToMenu() {
+      clearBotTimer();
       showScreen("menu");
     }
 
     function restartGame() {
+      clearBotTimer();
       board = createEmptyBoard();
       currentTurn = "red";
       winner = null;
@@ -382,7 +408,7 @@
       if (gameMode === "online") {
         if (!roomRef || currentTurn !== playerColor) return;
       } else if (gameMode === "bot") {
-        if (currentTurn !== "red") return;
+        if (currentTurn !== "red" || botTimer) return;
       }
 
       const row = getAvailableRow(col);
@@ -413,19 +439,38 @@
       updateStatusUI();
 
       if (gameMode === "bot" && !winner && currentTurn === "blue") {
-        setTimeout(makeBotMove, 350);
+        botTimer = setTimeout(botPlayTurn, 300);
       }
     }
 
-    function makeBotMove() {
-      if (winner || currentTurn !== "blue") return;
+    function botPlayTurn() {
+      botTimer = null;
+      if (gameMode !== "bot" || winner || currentTurn !== "blue") return;
+
       const validCols = [];
       for (let c = 0; c < COLS; c++) {
         if (getAvailableRow(c) !== -1) validCols.push(c);
       }
       if (validCols.length === 0) return;
+
       const chosenCol = validCols[Math.floor(Math.random() * validCols.length)];
-      handleColumnClick(chosenCol);
+      const row = getAvailableRow(chosenCol);
+      if (row === -1) return;
+
+      board[row][chosenCol] = "blue";
+      const winResult = checkWinner(board);
+
+      if (winResult) {
+        winner = winResult.color;
+        winningCells = winResult.cells;
+      } else if (isBoardFull(board)) {
+        winner = "draw";
+      } else {
+        currentTurn = "red";
+      }
+
+      renderBoard();
+      updateStatusUI();
     }
 
     function isBoardFull(b) {

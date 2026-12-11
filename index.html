@@ -178,19 +178,19 @@
     }
     .choice-row {
       display: flex;
-      gap: 10px;
+      gap: 8px;
       justify-content: center;
       margin: 10px 0;
     }
     .choice-btn {
       flex: 1;
-      padding: 12px;
+      padding: 11px 8px;
       border-radius: 14px;
       background: rgba(255,255,255,0.1);
       border: 2px solid rgba(255,255,255,0.2);
       color: #fff;
       font-weight: 700;
-      font-size: 15px;
+      font-size: 13px;
       cursor: pointer;
       -webkit-tap-highlight-color: transparent;
     }
@@ -240,7 +240,8 @@
         <div style="text-align:left; font-weight:700; font-size:13px; margin:8px 0 6px; opacity:0.9;">Game Mode</div>
         <div class="choice-row">
           <button class="choice-btn active" id="btn-mode-1p" onclick="window.__game && window.__game.setMode('1p')">1P vs Bot</button>
-          <button class="choice-btn" id="btn-mode-2p" onclick="window.__game && window.__game.setMode('2p')">2P Pass & Play</button>
+          <button class="choice-btn" id="btn-mode-2p" onclick="window.__game && window.__game.setMode('2p')">2P Pass</button>
+          <button class="choice-btn" id="btn-mode-online" onclick="window.__game && window.__game.setMode('online')">2P Online</button>
         </div>
 
         <div id="difficulty-block" style="display:block;">
@@ -255,6 +256,15 @@
             <button class="choice-btn active" id="btn-color-red" onclick="window.__game && window.__game.setPlayerColor('red')">Red (First)</button>
             <button class="choice-btn" id="btn-color-blue" onclick="window.__game && window.__game.setPlayerColor('blue')">Blue (Second)</button>
           </div>
+        </div>
+
+        <div id="online-invite-box" style="display:none; margin-top:12px; font-size:12px;">
+          <div id="online-status" style="margin-bottom:8px; opacity:0.85;">Create room and send invite link</div>
+          <div style="display:flex; gap:8px;">
+            <button class="choice-btn" id="btn-create-room" onclick="window.__game && window.__game.createInviteRoom()">Create Link</button>
+            <button class="choice-btn" id="btn-share-room" onclick="window.__game && window.__game.shareInviteTelegram()">Send in TG</button>
+          </div>
+          <input id="invite-link-input" type="text" readonly placeholder="Invite link appears here..." style="width:100%; margin-top:8px; padding:8px; border-radius:10px; border:1px solid rgba(255,255,255,0.2); background:rgba(255,255,255,0.08); color:#fff; font-size:11px; box-sizing:border-box;">
         </div>
 
         <button class="menu-btn primary" style="margin-top:14px;" onclick="window.__game && window.__game.startGame()">Start Game</button>
@@ -302,6 +312,9 @@
     </div>
   </div>
 
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
   <script src="https://www.the9bit.com/lib/v1/lib.js"></script>
   <script src="config.js"></script>
   <script src="assets.js"></script>

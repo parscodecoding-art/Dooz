@@ -1,323 +1,522 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="fa" dir="rtl">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>Connect Drop</title>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Connect Drop - دوز آنلاین</title>
   <style>
-    html, body {
+    * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+    body {
       margin: 0;
-      padding: 0;
-      width: 100%;
-      height: 100%;
-      overflow: hidden;
-      background: #1a1a1a;
-      color: #ffffff;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-      -webkit-user-select: none;
-      user-select: none;
-      -webkit-touch-callout: none;
-      touch-action: manipulation;
-    }
-    #game-wrapper {
-      position: relative;
-      width: 100%;
-      height: 100%;
+      padding: 16px;
+      min-height: 100vh;
+      background: #0f131a;
+      color: #f3f6fa;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       display: flex;
-      flex-direction: column;
       align-items: center;
       justify-content: center;
-      overflow: hidden;
     }
-    canvas {
-      display: block;
-      touch-action: none;
-    }
-    .ui-layer {
-      position: absolute;
-      inset: 0;
-      display: none;
+    .app {
       width: 100%;
-      height: 100%;
-      z-index: 10;
-    }
-    .ui-layer.active {
+      max-width: 480px;
       display: flex;
-    }
-    .center {
-      align-items: center;
-      justify-content: center;
       flex-direction: column;
+      gap: 12px;
     }
-    .top-bar {
-      position: absolute;
-      top: 0;
-      left: 0;
-      right: 0;
+    .card {
+      background: #171d28;
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 18px;
+      padding: 16px;
+      box-shadow: 0 12px 30px rgba(0,0,0,0.35);
+    }
+    h1 { margin: 0 0 4px; font-size: 22px; text-align: center; }
+    .subtitle { margin: 0 0 14px; font-size: 13px; color: #9aa7b8; text-align: center; }
+    .section-title { font-size: 13px; font-weight: 700; margin-bottom: 8px; color: #cbd5e1; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; }
+    .mode-btn, button, input {
+      font-family: inherit;
+      border-radius: 12px;
+      border: 1px solid rgba(255,255,255,0.14);
+      padding: 11px 12px;
+      font-size: 13px;
+      font-weight: 700;
+      color: #fff;
+      background: #222b3a;
+    }
+    .mode-btn { flex: 1; cursor: pointer; }
+    .mode-btn.active { background: #2563eb; border-color: #60a5fa; }
+    button { cursor: pointer; }
+    button:active { transform: translateY(1px); }
+    .btn-primary { background: #2563eb; border-color: #3b82f6; }
+    .btn-success { background: #16a34a; border-color: #22c55e; }
+    input { width: 100%; font-size: 12px; direction: ltr; text-align: left; }
+    .status-text { margin-top: 8px; font-size: 12px; color: #93c5fd; min-height: 18px; }
+    .hidden { display: none !important; }
+
+    /* HUD & Board */
+    .hud-top {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 10px 16px;
-      z-index: 5;
-      pointer-events: none;
-    }
-    .top-bar > * {
-      pointer-events: auto;
+      gap: 8px;
+      margin-bottom: 10px;
     }
     .turn-badge {
-      background: rgba(0,0,0,0.6);
+      padding: 6px 12px;
       border-radius: 999px;
-      padding: 8px 14px;
-      font-weight: 700;
-      font-size: 14px;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      border: 2px solid rgba(255,255,255,0.15);
-    }
-    .turn-badge .dot {
-      width: 12px;
-      height: 12px;
-      border-radius: 50%;
-      display: inline-block;
-    }
-    .score-strip {
-      background: rgba(0,0,0,0.6);
-      border-radius: 999px;
-      padding: 8px 14px;
-      font-weight: 700;
       font-size: 13px;
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      border: 2px solid rgba(255,255,255,0.15);
+      font-weight: 800;
+      background: #222b3a;
     }
-    .score-item {
-      display: flex;
-      align-items: center;
+    .board {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
       gap: 6px;
+      background: #1d4ed8;
+      padding: 10px;
+      border-radius: 16px;
+      border: 2px solid #3b82f6;
+      aspect-ratio: 7 / 6;
     }
-    .score-dot-red { width: 10px; height: 10px; border-radius: 50%; background: #e53e3e; display:inline-block; }
-    .score-dot-blue { width: 10px; height: 10px; border-radius: 50%; background: #3182ce; display:inline-block; }
-    .bottom-bar {
-      position: absolute;
-      bottom: 0;
-      left: 0;
-      right: 0;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 10px;
-      padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
-      z-index: 5;
-      pointer-events: none;
-    }
-    .bottom-bar > * {
-      pointer-events: auto;
-    }
-    .btn {
-      background: rgba(0,0,0,0.55);
-      color: #fff;
-      border: 2px solid rgba(255,255,255,0.25);
-      border-radius: 12px;
-      padding: 10px 14px;
-      font-weight: 700;
-      font-size: 14px;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      -webkit-tap-highlight-color: transparent;
-    }
-    .btn:active {
-      transform: translateY(1px);
-      background: rgba(0,0,0,0.75);
-    }
-    .btn-small {
-      padding: 8px 10px;
-      font-size: 13px;
-    }
-    .menu-panel {
-      background: rgba(12,12,12,0.92);
-      border: 2px solid rgba(255,255,255,0.15);
-      border-radius: 20px;
-      padding: 24px 20px;
-      width: min(84vw, 440px);
-      text-align: center;
-      box-shadow: 0 20px 60px rgba(0,0,0,0.6);
-    }
-    .menu-title {
-      font-size: 22px;
-      font-weight: 800;
-      margin-bottom: 6px;
-    }
-    .menu-sub {
-      font-size: 13px;
-      opacity: 0.8;
-      margin-bottom: 18px;
-    }
-    .menu-btn {
-      width: 100%;
-      margin: 8px 0;
-      padding: 14px;
-      font-size: 16px;
-      border-radius: 14px;
-      background: rgba(255,255,255,0.1);
-      border: 2px solid rgba(255,255,255,0.2);
-      color: #fff;
-      font-weight: 700;
-      cursor: pointer;
-      -webkit-tap-highlight-color: transparent;
-    }
-    .menu-btn:active {
-      background: rgba(255,255,255,0.18);
-    }
-    .menu-btn.primary {
-      background: rgba(255,255,255,0.18);
-      border-color: rgba(255,255,255,0.35);
-    }
-    .choice-row {
-      display: flex;
-      gap: 8px;
-      justify-content: center;
-      margin: 10px 0;
-    }
-    .choice-btn {
-      flex: 1;
-      padding: 11px 8px;
-      border-radius: 14px;
-      background: rgba(255,255,255,0.1);
-      border: 2px solid rgba(255,255,255,0.2);
-      color: #fff;
-      font-weight: 700;
-      font-size: 13px;
-      cursor: pointer;
-      -webkit-tap-highlight-color: transparent;
-    }
-    .choice-btn.active {
-      background: rgba(255,255,255,0.25);
-      border-color: rgba(255,255,255,0.45);
-    }
-    .result-title {
-      font-size: 26px;
-      font-weight: 800;
-      margin-bottom: 8px;
-    }
-    .result-sub {
-      font-size: 14px;
-      opacity: 0.9;
-      margin-bottom: 18px;
-    }
-    .spinner {
-      width: 40px;
-      height: 40px;
-      border: 4px solid rgba(255,255,255,0.2);
-      border-top-color: #ffffff;
+    .cell {
+      background: #0f131a;
       border-radius: 50%;
-      animation: spin 0.8s linear infinite;
-      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      position: relative;
     }
-    @keyframes spin { to { transform: rotate(360deg); } }
-    .muted .btn-mute { opacity: 0.6; }
+    .disc {
+      width: 82%;
+      height: 82%;
+      border-radius: 50%;
+      box-shadow: inset 0 -3px 6px rgba(0,0,0,0.45);
+    }
+    .disc.red { background: #ef4444; }
+    .disc.blue { background: #38bdf8; }
+    .cell.win { outline: 3px solid #facc15; }
   </style>
 </head>
 <body>
-  <div id="game-wrapper">
-    <canvas id="gameCanvas"></canvas>
+  <div class="app">
+    <!-- صفحه منو -->
+    <div id="screen-menu" class="card">
+      <h1>Connect Drop</h1>
+      <p class="subtitle">چهار مهره همرنگ را در یک ردیف متصل کنید</p>
 
-    <!-- Loading -->
-    <div id="ui-loading" class="ui-layer active center">
-      <div class="spinner"></div>
-      <div style="font-weight:700; font-size:16px;">Loading Connect Drop…</div>
-    </div>
+      <div class="section-title">انتخاب حالت بازی</div>
+      <div class="row" style="margin-bottom: 14px;">
+        <button class="mode-btn" id="btn-mode-bot" onclick="selectMode('bot')">تک‌نفره با ربات</button>
+        <button class="mode-btn" id="btn-mode-pass" onclick="selectMode('pass')">دونفره حضوری</button>
+        <button class="mode-btn active" id="btn-mode-online" onclick="selectMode('online')">دونفره آنلاین</button>
+      </div>
 
-    <!-- Main Menu -->
-    <div id="ui-menu" class="ui-layer center">
-      <div class="menu-panel">
-        <div class="menu-title">Connect Drop</div>
-        <div class="menu-sub">Drop discs to connect four in a row</div>
-
-        <div style="text-align:left; font-weight:700; font-size:13px; margin:8px 0 6px; opacity:0.9;">Game Mode</div>
-        <div class="choice-row">
-          <button class="choice-btn active" id="btn-mode-1p" onclick="window.__game && window.__game.setMode('1p')">1P vs Bot</button>
-          <button class="choice-btn" id="btn-mode-2p" onclick="window.__game && window.__game.setMode('2p')">2P Pass</button>
-          <button class="choice-btn" id="btn-mode-online" onclick="window.__game && window.__game.setMode('online')">2P Online</button>
+      <div id="online-box">
+        <div class="section-title">اتاق آنلاین و لینک دعوت مستقیم سایت</div>
+        <div class="row" style="margin-bottom: 8px;">
+          <button class="btn-primary" style="flex:1;" onclick="createOnlineRoom()">ساخت لینک اتاق</button>
+          <button class="btn-success" style="flex:1;" onclick="shareRoomLink()">اشتراک‌گذاری لینک</button>
         </div>
+        <input id="invite-link-input" type="text" readonly placeholder="لینک مستقیم اتاق اینجا نمایش داده می‌شود..." />
+        <div class="status-text" id="online-status">در انتظار ساخت یا ورود به اتاق...</div>
+      </div>
 
-        <div id="difficulty-block" style="display:block;">
-          <div style="text-align:left; font-weight:700; font-size:13px; margin:12px 0 6px; opacity:0.9;">Difficulty</div>
-          <div class="choice-row">
-            <button class="choice-btn active" id="btn-diff-easy" onclick="window.__game && window.__game.setDifficulty('easy')">Easy</button>
-            <button class="choice-btn" id="btn-diff-smart" onclick="window.__game && window.__game.setDifficulty('smart')">Smart</button>
-          </div>
-
-          <div style="text-align:left; font-weight:700; font-size:13px; margin:12px 0 6px; opacity:0.9;">You play as</div>
-          <div class="choice-row">
-            <button class="choice-btn active" id="btn-color-red" onclick="window.__game && window.__game.setPlayerColor('red')">Red (First)</button>
-            <button class="choice-btn" id="btn-color-blue" onclick="window.__game && window.__game.setPlayerColor('blue')">Blue (Second)</button>
-          </div>
-        </div>
-
-        <div id="online-invite-box" style="display:none; margin-top:12px; font-size:12px;">
-          <div id="online-status" style="margin-bottom:8px; opacity:0.85;">Create room and send invite link</div>
-          <div style="display:flex; gap:8px;">
-            <button class="choice-btn" id="btn-create-room" onclick="window.__game && window.__game.createInviteRoom()">Create Link</button>
-            <button class="choice-btn" id="btn-share-room" onclick="window.__game && window.__game.shareInviteTelegram()">Send in TG</button>
-          </div>
-          <input id="invite-link-input" type="text" readonly placeholder="Invite link appears here..." style="width:100%; margin-top:8px; padding:8px; border-radius:10px; border:1px solid rgba(255,255,255,0.2); background:rgba(255,255,255,0.08); color:#fff; font-size:11px; box-sizing:border-box;">
-        </div>
-
-        <button class="menu-btn primary" style="margin-top:14px;" onclick="window.__game && window.__game.startGame()">Start Game</button>
+      <div class="row" style="margin-top: 14px;">
+        <button class="btn-primary" style="width:100%; padding:13px; font-size:15px;" onclick="startGameFromMenu()">شروع بازی</button>
       </div>
     </div>
 
-    <!-- In-game HUD -->
-    <div id="ui-hud" class="ui-layer" style="pointer-events:none;">
-      <div class="top-bar">
-        <div class="turn-badge" id="turn-badge">
-          <span class="dot" id="turn-dot" style="background:#e53e3e;"></span>
-          <span id="turn-text">Red’s turn</span>
-        </div>
-        <div class="score-strip">
-          <div class="score-item"><span class="score-dot-red"></span> <span id="score-red">0</span></div>
-          <div class="score-item"><span class="score-dot-blue"></span> <span id="score-blue">0</span></div>
-          <div class="score-item">Draws <span id="score-draws">0</span></div>
-        </div>
-        <button class="btn btn-small" id="btn-mute" onclick="window.__game && window.__game.toggleMute()" title="Mute">🔊</button>
+    <!-- صفحه بازی -->
+    <div id="screen-game" class="card hidden">
+      <div class="hud-top">
+        <button onclick="backToMenu()">منو</button>
+        <div class="turn-badge" id="turn-indicator">نوبت: قرمز</div>
+        <button onclick="restartGame()">شروع مجدد</button>
       </div>
-      <div class="bottom-bar">
-        <button class="btn" onclick="window.__game && window.__game.restartRound()">🔄 Restart</button>
-        <button class="btn" onclick="window.__game && window.__game.newRound()">➡ New Round</button>
-      </div>
-    </div>
-
-    <!-- Pause -->
-    <div id="ui-pause" class="ui-layer center">
-      <div class="menu-panel">
-        <div class="menu-title">Paused</div>
-        <button class="menu-btn primary" onclick="window.__game && window.__game.resumeGame()">Resume</button>
-        <button class="menu-btn" onclick="window.__game && window.__game.backToMenu()">Main Menu</button>
-      </div>
-    </div>
-
-    <!-- Result -->
-    <div id="ui-result" class="ui-layer center">
-      <div class="menu-panel">
-        <div class="result-title" id="result-title">Red Wins!</div>
-        <div class="result-sub" id="result-sub">Nice connection</div>
-        <button class="menu-btn primary" onclick="window.__game && window.__game.newRound()">New Round</button>
-        <button class="menu-btn" onclick="window.__game && window.__game.restartRound()">Restart Round</button>
-        <button class="menu-btn" onclick="window.__game && window.__game.backToMenu()">Main Menu</button>
-      </div>
+      <div class="status-text" id="game-info" style="margin-top:0; margin-bottom:10px; text-align:center;"></div>
+      <div class="board" id="board"></div>
     </div>
   </div>
 
-  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <!-- Firebase Realtime Database -->
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
-  <script src="https://www.the9bit.com/lib/v1/lib.js"></script>
-  <script src="config.js"></script>
-  <script src="assets.js"></script>
-  <script src="main.js"></script>
+
+  <script>
+    const FIREBASE_CONFIG = {
+      apiKey: "AIzaSyBVZJ7JiHpqT2zKnDxr1NHUAXmc3oM-cgk",
+      authDomain: "dooz-3a179.firebaseapp.com",
+      databaseURL: "https://dooz-3a179-default-rtdb.firebaseio.com",
+      projectId: "dooz-3a179",
+      storageBucket: "dooz-3a179.firebasestorage.app",
+      messagingSenderId: "42331374775",
+      appId: "1:42331374775:web:2cf5b3846afce52defb932",
+      measurementId: "G-P30K6B3212"
+    };
+
+    const ROWS = 6;
+    const COLS = 7;
+
+    let db = null;
+    try {
+      firebase.initializeApp(FIREBASE_CONFIG);
+      db = firebase.database();
+    } catch (e) {
+      console.error("Firebase init error:", e);
+    }
+
+    let gameMode = "online"; // 'bot' | 'pass' | 'online'
+    let board = createEmptyBoard();
+    let currentTurn = "red"; // 'red' | 'blue'
+    let winner = null;
+    let winningCells = [];
+    let onlineRoomId = null;
+    let playerColor = "red"; // سازنده اتاق: red ، نفر دوم با لینک: blue
+    let roomRef = null;
+
+    function createEmptyBoard() {
+      return Array.from({ length: ROWS }, () => Array(COLS).fill(null));
+    }
+
+    function getDirectSiteRoomLink(roomId) {
+      const base = window.location.origin + window.location.pathname;
+      return `${base}?room=${encodeURIComponent(roomId)}`;
+    }
+
+    function getRoomIdFromUrl() {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const room = params.get("room");
+        if (room && room.trim().startsWith("room_")) {
+          return room.trim();
+        }
+      } catch (_) {}
+      return null;
+    }
+
+    function selectMode(mode) {
+      gameMode = mode;
+      document.getElementById("btn-mode-bot").classList.toggle("active", mode === "bot");
+      document.getElementById("btn-mode-pass").classList.toggle("active", mode === "pass");
+      document.getElementById("btn-mode-online").classList.toggle("active", mode === "online");
+      document.getElementById("online-box").classList.toggle("hidden", mode !== "online");
+    }
+
+    function showScreen(name) {
+      document.getElementById("screen-menu").classList.toggle("hidden", name !== "menu");
+      document.getElementById("screen-game").classList.toggle("hidden", name !== "game");
+    }
+
+    function generateRoomId() {
+      return "room_" + Math.random().toString(36).substring(2, 8);
+    }
+
+    function createOnlineRoom() {
+      if (!db) {
+        alert("اتصال به دیتابیس برقرار نیست.");
+        return;
+      }
+      selectMode("online");
+      const roomId = generateRoomId();
+      onlineRoomId = roomId;
+      playerColor = "red";
+      board = createEmptyBoard();
+      currentTurn = "red";
+      winner = null;
+      winningCells = [];
+
+      const link = getDirectSiteRoomLink(roomId);
+      document.getElementById("invite-link-input").value = link;
+      document.getElementById("online-status").textContent = `اتاق ${roomId} ساخته شد. لینک را برای نفر دوم بفرستید.`;
+
+      roomRef = db.ref("rooms/" + roomId);
+      roomRef.set({
+        board: serializeBoard(board),
+        turn: "red",
+        winner: null,
+        players: { red: true, blue: false },
+        updatedAt: Date.now()
+      });
+
+      listenToRoom(roomId);
+    }
+
+    function joinOnlineRoom(roomId) {
+      if (!db) {
+        alert("اتصال به دیتابیس برقرار نیست.");
+        return;
+      }
+      selectMode("online");
+      onlineRoomId = roomId;
+      playerColor = "blue";
+      board = createEmptyBoard();
+      currentTurn = "red";
+      winner = null;
+      winningCells = [];
+
+      const link = getDirectSiteRoomLink(roomId);
+      document.getElementById("invite-link-input").value = link;
+      document.getElementById("online-status").textContent = `وارد اتاق ${roomId} شدید (شما: آبی).`;
+
+      roomRef = db.ref("rooms/" + roomId);
+      roomRef.child("players/blue").set(true).catch(() => {});
+      listenToRoom(roomId);
+      showScreen("game");
+      renderBoard();
+      updateStatusUI();
+    }
+
+    function shareRoomLink() {
+      if (!onlineRoomId) {
+        createOnlineRoom();
+      }
+      const link = getDirectSiteRoomLink(onlineRoomId);
+      document.getElementById("invite-link-input").value = link;
+
+      if (navigator.share) {
+        navigator.share({
+          title: "دعوت به بازی دوز آنلاین",
+          text: "برای ورود به اتاق بازی دوز روی این لینک بزنید:",
+          url: link
+        }).catch(() => {});
+      } else if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(link).then(() => {
+          alert("لینک مستقیم اتاق کپی شد:\n" + link);
+        }).catch(() => {
+          prompt("لینک مستقیم اتاق را کپی کنید:", link);
+        });
+      } else {
+        prompt("لینک مستقیم اتاق را کپی کنید:", link);
+      }
+    }
+
+    function serializeBoard(b) {
+      return b.map(row => row.map(cell => cell || ""));
+    }
+
+    function deserializeBoard(raw) {
+      if (!Array.isArray(raw) || raw.length !== ROWS) return createEmptyBoard();
+      return raw.map(row =>
+        Array.from({ length: COLS }, (_, c) => (row && row[c] ? row[c] : null))
+      );
+    }
+
+    function listenToRoom(roomId) {
+      if (roomRef) roomRef.off();
+      roomRef = db.ref("rooms/" + roomId);
+      roomRef.on("value", (snap) => {
+        const data = snap.val();
+        if (!data) return;
+        board = deserializeBoard(data.board);
+        currentTurn = data.turn || "red";
+        winner = data.winner || null;
+        const winCheck = checkWinner(board);
+        winningCells = winCheck ? winCheck.cells : [];
+
+        const blueJoined = !!(data.players && data.players.blue);
+        document.getElementById("online-status").textContent = blueJoined
+          ? `اتاق ${roomId}: هر دو بازیکن متصل هستند.`
+          : `اتاق ${roomId}: در انتظار ورود نفر دوم...`;
+
+        renderBoard();
+        updateStatusUI();
+      });
+    }
+
+    function startGameFromMenu() {
+      if (gameMode === "online") {
+        if (!onlineRoomId) {
+          createOnlineRoom();
+        }
+        showScreen("game");
+        renderBoard();
+        updateStatusUI();
+        return;
+      }
+
+      playerColor = "red";
+      board = createEmptyBoard();
+      currentTurn = "red";
+      winner = null;
+      winningCells = [];
+      showScreen("game");
+      renderBoard();
+      updateStatusUI();
+    }
+
+    function backToMenu() {
+      showScreen("menu");
+    }
+
+    function restartGame() {
+      board = createEmptyBoard();
+      currentTurn = "red";
+      winner = null;
+      winningCells = [];
+
+      if (gameMode === "online" && roomRef) {
+        roomRef.update({
+          board: serializeBoard(board),
+          turn: "red",
+          winner: null,
+          updatedAt: Date.now()
+        });
+      }
+      renderBoard();
+      updateStatusUI();
+    }
+
+    function getAvailableRow(col) {
+      for (let r = ROWS - 1; r >= 0; r--) {
+        if (!board[r][col]) return r;
+      }
+      return -1;
+    }
+
+    function handleColumnClick(col) {
+      if (winner) return;
+
+      if (gameMode === "online") {
+        if (!roomRef || currentTurn !== playerColor) return;
+      } else if (gameMode === "bot") {
+        if (currentTurn !== "red") return;
+      }
+
+      const row = getAvailableRow(col);
+      if (row === -1) return;
+
+      board[row][col] = currentTurn;
+      const winResult = checkWinner(board);
+
+      if (winResult) {
+        winner = winResult.color;
+        winningCells = winResult.cells;
+      } else if (isBoardFull(board)) {
+        winner = "draw";
+      } else {
+        currentTurn = currentTurn === "red" ? "blue" : "red";
+      }
+
+      if (gameMode === "online" && roomRef) {
+        roomRef.update({
+          board: serializeBoard(board),
+          turn: currentTurn,
+          winner: winner,
+          updatedAt: Date.now()
+        });
+      }
+
+      renderBoard();
+      updateStatusUI();
+
+      if (gameMode === "bot" && !winner && currentTurn === "blue") {
+        setTimeout(makeBotMove, 350);
+      }
+    }
+
+    function makeBotMove() {
+      if (winner || currentTurn !== "blue") return;
+      const validCols = [];
+      for (let c = 0; c < COLS; c++) {
+        if (getAvailableRow(c) !== -1) validCols.push(c);
+      }
+      if (validCols.length === 0) return;
+      const chosenCol = validCols[Math.floor(Math.random() * validCols.length)];
+      handleColumnClick(chosenCol);
+    }
+
+    function isBoardFull(b) {
+      return b[0].every(cell => cell !== null);
+    }
+
+    function checkWinner(b) {
+      const dirs = [
+        [0, 1],
+        [1, 0],
+        [1, 1],
+        [1, -1]
+      ];
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+          const color = b[r][c];
+          if (!color) continue;
+          for (const [dr, dc] of dirs) {
+            const cells = [[r, c]];
+            for (let k = 1; k < 4; k++) {
+              const nr = r + dr * k;
+              const nc = c + dc * k;
+              if (nr >= 0 && nr < ROWS && nc >= 0 && nc < COLS && b[nr][nc] === color) {
+                cells.push([nr, nc]);
+              } else {
+                break;
+              }
+            }
+            if (cells.length === 4) {
+              return { color, cells };
+            }
+          }
+        }
+      }
+      return null;
+    }
+
+    function renderBoard() {
+      const boardEl = document.getElementById("board");
+      boardEl.innerHTML = "";
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+          const cellEl = document.createElement("div");
+          cellEl.className = "cell";
+          const isWin = winningCells.some(([wr, wc]) => wr === r && wc === c);
+          if (isWin) cellEl.classList.add("win");
+
+          const val = board[r][c];
+          if (val) {
+            const discEl = document.createElement("div");
+            discEl.className = "disc " + val;
+            cellEl.appendChild(discEl);
+          }
+
+          cellEl.addEventListener("click", () => handleColumnClick(c));
+          boardEl.appendChild(cellEl);
+        }
+      }
+    }
+
+    function updateStatusUI() {
+      const turnEl = document.getElementById("turn-indicator");
+      const infoEl = document.getElementById("game-info");
+
+      const turnLabel = currentTurn === "red" ? "قرمز" : "آبی";
+      turnEl.textContent = `نوبت: ${turnLabel}`;
+
+      if (winner === "draw") {
+        infoEl.textContent = "بازی مساوی شد!";
+      } else if (winner) {
+        infoEl.textContent = `برنده بازی: ${winner === "red" ? "قرمز" : "آبی"}!`;
+      } else if (gameMode === "online") {
+        const myLabel = playerColor === "red" ? "قرمز" : "آبی";
+        const isMyTurn = currentTurn === playerColor;
+        infoEl.textContent = `اتاق: ${onlineRoomId} | رنگ شما: ${myLabel} | ${isMyTurn ? "نوبت شماست" : "منتظر حرکت حریف"}`;
+      } else if (gameMode === "bot") {
+        infoEl.textContent = currentTurn === "red" ? "نوبت شما (قرمز)" : "ربات در حال فکر کردن...";
+      } else {
+        infoEl.textContent = "حالت دونفره حضوری";
+      }
+    }
+
+    window.addEventListener("load", () => {
+      renderBoard();
+      const roomFromUrl = getRoomIdFromUrl();
+      if (roomFromUrl) {
+        joinOnlineRoom(roomFromUrl);
+      } else {
+        showScreen("menu");
+      }
+    });
+  </script>
 </body>
 </html>

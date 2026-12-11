@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Connect Drop - دوز آنلاین</title>
+  <title>Connect Drop - دوز</title>
   <style>
-    * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     body {
       margin: 0;
       padding: 16px;
@@ -48,13 +48,6 @@
     .mode-btn, .diff-btn { flex: 1; cursor: pointer; }
     .mode-btn.active { background: #2563eb; border-color: #60a5fa; }
     .diff-btn.active { background: #7c3aed; border-color: #a78bfa; }
-    .bot-panel {
-      background: #121722;
-      border: 1px solid rgba(167,139,250,0.35);
-      border-radius: 14px;
-      padding: 12px;
-      margin-bottom: 12px;
-    }
     button { cursor: pointer; }
     button:active { transform: translateY(1px); }
     .btn-primary { background: #2563eb; border-color: #3b82f6; }
@@ -63,7 +56,6 @@
     .status-text { margin-top: 8px; font-size: 12px; color: #93c5fd; min-height: 18px; }
     .hidden { display: none !important; }
 
-    /* HUD & Board */
     .hud-top {
       display: flex;
       align-items: center;
@@ -95,7 +87,6 @@
       align-items: center;
       justify-content: center;
       cursor: pointer;
-      position: relative;
     }
     .disc {
       width: 82%;
@@ -110,57 +101,52 @@
 </head>
 <body>
   <div class="app">
-    <!-- صفحه منو -->
     <div id="screen-menu" class="card">
       <h1>Connect Drop</h1>
       <p class="subtitle">چهار مهره همرنگ را در یک ردیف متصل کنید</p>
 
       <div class="section-title">انتخاب حالت بازی</div>
       <div class="row" style="margin-bottom: 12px;">
-        <button class="mode-btn" id="btn-mode-bot" onclick="selectMode('bot')">تک‌نفره با ربات</button>
-        <button class="mode-btn" id="btn-mode-pass" onclick="selectMode('pass')">دونفره حضوری</button>
-        <button class="mode-btn active" id="btn-mode-online" onclick="selectMode('online')">دونفره آنلاین</button>
+        <button type="button" class="mode-btn" id="btn-mode-bot">تک‌نفره با ربات</button>
+        <button type="button" class="mode-btn" id="btn-mode-pass">دونفره حضوری</button>
+        <button type="button" class="mode-btn active" id="btn-mode-online">دونفره آنلاین</button>
       </div>
 
-      <!-- بخش انتخاب سطح هوش ربات قبل از شروع بازی -->
-      <div id="bot-box" class="bot-panel hidden">
-        <div class="section-title">انتخاب سطح هوش ربات قبل از شروع:</div>
+      <div id="bot-box" class="hidden" style="margin-bottom: 12px;">
+        <div class="section-title">سطح هوش ربات</div>
         <div class="row">
-          <button class="diff-btn" id="btn-diff-easy" onclick="selectDifficulty('easy')">آسان</button>
-          <button class="diff-btn active" id="btn-diff-medium" onclick="selectDifficulty('medium')">متوسط</button>
-          <button class="diff-btn" id="btn-diff-hard" onclick="selectDifficulty('hard')">سخت</button>
+          <button type="button" class="diff-btn" id="btn-diff-easy">آسان</button>
+          <button type="button" class="diff-btn active" id="btn-diff-medium">متوسط</button>
+          <button type="button" class="diff-btn" id="btn-diff-hard">سخت</button>
         </div>
-        <div class="status-text" id="bot-diff-desc">سطح متوسط: برد فوری و دفاع در برابر برد مستقیم حریف</div>
       </div>
 
       <div id="online-box">
         <div class="section-title">اتاق آنلاین و لینک دعوت مستقیم سایت</div>
         <div class="row" style="margin-bottom: 8px;">
-          <button class="btn-primary" style="flex:1;" onclick="createOnlineRoom()">ساخت لینک اتاق</button>
-          <button class="btn-success" style="flex:1;" onclick="shareRoomLink()">اشتراک‌گذاری لینک</button>
+          <button type="button" class="btn-primary" id="btn-create-room" style="flex:1;">ساخت لینک اتاق</button>
+          <button type="button" class="btn-success" id="btn-share-room" style="flex:1;">اشتراک‌گذاری لینک</button>
         </div>
         <input id="invite-link-input" type="text" readonly placeholder="لینک مستقیم اتاق اینجا نمایش داده می‌شود..." />
         <div class="status-text" id="online-status">در انتظار ساخت یا ورود به اتاق...</div>
       </div>
 
       <div class="row" style="margin-top: 14px;">
-        <button class="btn-primary" style="width:100%; padding:13px; font-size:15px;" onclick="startGameFromMenu()">شروع بازی</button>
+        <button type="button" class="btn-primary" id="btn-start-game" style="width:100%; padding:13px; font-size:15px;">شروع بازی</button>
       </div>
     </div>
 
-    <!-- صفحه بازی -->
     <div id="screen-game" class="card hidden">
       <div class="hud-top">
-        <button onclick="backToMenu()">منو</button>
+        <button type="button" id="btn-back-menu">منو</button>
         <div class="turn-badge" id="turn-indicator">نوبت: قرمز</div>
-        <button onclick="restartGame()">شروع مجدد</button>
+        <button type="button" id="btn-restart-game">شروع مجدد</button>
       </div>
       <div class="status-text" id="game-info" style="margin-top:0; margin-bottom:10px; text-align:center;"></div>
       <div class="board" id="board"></div>
     </div>
   </div>
 
-  <!-- Firebase Realtime Database -->
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 
@@ -181,16 +167,20 @@
 
     let db = null;
     try {
-      firebase.initializeApp(FIREBASE_CONFIG);
-      db = firebase.database();
+      if (window.firebase && !firebase.apps.length) {
+        firebase.initializeApp(FIREBASE_CONFIG);
+      }
+      if (window.firebase) {
+        db = firebase.database();
+      }
     } catch (e) {
       console.error("Firebase init error:", e);
     }
 
-    let gameMode = "online"; // 'bot' | 'pass' | 'online'
-    let botDifficulty = "medium"; // 'easy' | 'medium' | 'hard'
+    let gameMode = "online";
+    let botDifficulty = "medium";
     let board = createEmptyBoard();
-    let currentTurn = "red"; // 'red' | 'blue'
+    let currentTurn = "red";
     let winner = null;
     let winningCells = [];
     let onlineRoomId = null;
@@ -212,7 +202,7 @@
       }
     }
 
-    function createEmptyBoard(src = null) {
+    function createEmptyBoard(src) {
       if (!src) {
         return Array.from({ length: ROWS }, () => Array(COLS).fill(null));
       }
@@ -253,15 +243,6 @@
       document.getElementById("btn-diff-easy").classList.toggle("active", diff === "easy");
       document.getElementById("btn-diff-medium").classList.toggle("active", diff === "medium");
       document.getElementById("btn-diff-hard").classList.toggle("active", diff === "hard");
-
-      const descEl = document.getElementById("bot-diff-desc");
-      if (diff === "easy") {
-        descEl.textContent = "سطح آسان: حرکت‌های ساده و بیشتر تصادفی";
-      } else if (diff === "hard") {
-        descEl.textContent = "سطح سخت: تحلیل چند حرکت جلوتر، حمله هدفمند و دفاع قوی";
-      } else {
-        descEl.textContent = "سطح متوسط: برد فوری و دفاع در برابر برد مستقیم حریف";
-      }
     }
 
     function showScreen(name) {
@@ -501,29 +482,4 @@
         b[r][c] = color;
         const win = checkWinner(b);
         b[r][c] = null;
-        if (win && win.color === color) return c;
-      }
-      return -1;
-    }
-
-    function evaluateWindow(windowCells, aiColor, humanColor) {
-      let score = 0;
-      let aiCount = 0;
-      let humanCount = 0;
-      let emptyCount = 0;
-
-      for (const cell of windowCells) {
-        if (cell === aiColor) aiCount++;
-        else if (cell === humanColor) humanCount++;
-        else emptyCount++;
-      }
-
-      if (aiCount === 4) score += 10000;
-      else if (aiCount === 3 && emptyCount === 1) score += 120;
-      else if (aiCount === 2 && emptyCount === 2) score += 15;
-
-      if (humanCount === 3 && emptyCount === 1) score -= 140;
-      else if (humanCount === 2 && emptyCount === 2) score -= 12;
-
-      return score;
-    }
+        if (win && win.

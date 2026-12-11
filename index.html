@@ -35,7 +35,7 @@
     .subtitle { margin: 0 0 14px; font-size: 13px; color: #9aa7b8; text-align: center; }
     .section-title { font-size: 13px; font-weight: 700; margin-bottom: 8px; color: #cbd5e1; }
     .row { display: flex; gap: 8px; flex-wrap: wrap; }
-    .mode-btn, button, input {
+    .mode-btn, .diff-btn, button, input {
       font-family: inherit;
       border-radius: 12px;
       border: 1px solid rgba(255,255,255,0.14);
@@ -45,8 +45,9 @@
       color: #fff;
       background: #222b3a;
     }
-    .mode-btn { flex: 1; cursor: pointer; }
+    .mode-btn, .diff-btn { flex: 1; cursor: pointer; }
     .mode-btn.active { background: #2563eb; border-color: #60a5fa; }
+    .diff-btn.active { background: #7c3aed; border-color: #a78bfa; }
     button { cursor: pointer; }
     button:active { transform: translateY(1px); }
     .btn-primary { background: #2563eb; border-color: #3b82f6; }
@@ -108,10 +109,19 @@
       <p class="subtitle">چهار مهره همرنگ را در یک ردیف متصل کنید</p>
 
       <div class="section-title">انتخاب حالت بازی</div>
-      <div class="row" style="margin-bottom: 14px;">
+      <div class="row" style="margin-bottom: 12px;">
         <button class="mode-btn" id="btn-mode-bot" onclick="selectMode('bot')">تک‌نفره با ربات</button>
         <button class="mode-btn" id="btn-mode-pass" onclick="selectMode('pass')">دونفره حضوری</button>
         <button class="mode-btn active" id="btn-mode-online" onclick="selectMode('online')">دونفره آنلاین</button>
+      </div>
+
+      <div id="bot-box" class="hidden" style="margin-bottom: 12px;">
+        <div class="section-title">سطح هوش ربات</div>
+        <div class="row">
+          <button class="diff-btn" id="btn-diff-easy" onclick="selectDifficulty('easy')">آسان</button>
+          <button class="diff-btn active" id="btn-diff-medium" onclick="selectDifficulty('medium')">متوسط</button>
+          <button class="diff-btn" id="btn-diff-hard" onclick="selectDifficulty('hard')">سخت</button>
+        </div>
       </div>
 
       <div id="online-box">
@@ -169,6 +179,7 @@
     }
 
     let gameMode = "online"; // 'bot' | 'pass' | 'online'
+    let botDifficulty = "medium"; // 'easy' | 'medium' | 'hard'
     let board = createEmptyBoard();
     let currentTurn = "red"; // 'red' | 'blue'
     let winner = null;
@@ -192,8 +203,11 @@
       }
     }
 
-    function createEmptyBoard() {
-      return Array.from({ length: ROWS }, () => Array(COLS).fill(null));
+    function createEmptyBoard(src = null) {
+      if (!src) {
+        return Array.from({ length: ROWS }, () => Array(COLS).fill(null));
+      }
+      return src.map(row => row.slice());
     }
 
     function getDirectSiteRoomLink(roomId) {
@@ -221,7 +235,15 @@
       document.getElementById("btn-mode-bot").classList.toggle("active", mode === "bot");
       document.getElementById("btn-mode-pass").classList.toggle("active", mode === "pass");
       document.getElementById("btn-mode-online").classList.toggle("active", mode === "online");
+      document.getElementById("bot-box").classList.toggle("hidden", mode !== "bot");
       document.getElementById("online-box").classList.toggle("hidden", mode !== "online");
+    }
+
+    function selectDifficulty(diff) {
+      botDifficulty = diff;
+      document.getElementById("btn-diff-easy").classList.toggle("active", diff === "easy");
+      document.getElementById("btn-diff-medium").classList.toggle("active", diff === "medium");
+      document.getElementById("btn-diff-hard").classList.toggle("active", diff === "hard");
     }
 
     function showScreen(name) {
@@ -395,11 +417,23 @@
       updateStatusUI();
     }
 
-    function getAvailableRow(col) {
+    function getAvailableRowOnBoard(b, col) {
       for (let r = ROWS - 1; r >= 0; r--) {
-        if (!board[r][col]) return r;
+        if (!b[r][col]) return r;
       }
       return -1;
+    }
+
+    function getAvailableRow(col) {
+      return getAvailableRowOnBoard(board, col);
+    }
+
+    function getValidColsOnBoard(b) {
+      const cols = [];
+      for (let c = 0; c < COLS; c++) {
+        if (getAvailableRowOnBoard(b, c) !== -1) cols.push(c);
+      }
+      return cols;
     }
 
     function handleColumnClick(col) {
@@ -443,17 +477,166 @@
       }
     }
 
+    function findWinningMove(b, color) {
+      for (const c of getValidColsOnBoard(b)) {
+        const r = getAvailableRowOnBoard(b, c);
+        b[r][c] = color;
+        const win = checkWinner(b);
+        b[r][c] = null;
+        if (win && win.color === color) return c;
+      }
+      return -1;
+    }
+
+    function evaluateWindow(windowCells, aiColor, humanColor) {
+      let score = 0;
+      let aiCount = 0;
+      let humanCount = 0;
+      let emptyCount = 0;
+
+      for (const cell of windowCells) {
+        if (cell === aiColor) aiCount++;
+        else if (cell === humanColor) humanCount++;
+        else emptyCount++;
+      }
+
+      if (aiCount === 4) score += 10000;
+      else if (aiCount === 3 && emptyCount === 1) score += 120;
+      else if (aiCount === 2 && emptyCount === 2) score += 15;
+
+      if (humanCount === 3 && emptyCount === 1) score -= 140;
+      else if (humanCount === 2 && emptyCount === 2) score -= 12;
+
+      return score;
+    }
+
+    function scorePosition(b, aiColor = "blue", humanColor = "red") {
+      let score = 0;
+
+      // امتیاز ستون میانی
+      const centerCol = Math.floor(COLS / 2);
+      let centerCount = 0;
+      for (let r = 0; r < ROWS; r++) {
+        if (b[r][centerCol] === aiColor) centerCount++;
+      }
+      score += centerCount * 18;
+
+      // افقی
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c <= COLS - 4; c++) {
+          score += evaluateWindow([b[r][c], b[r][c+1], b[r][c+2], b[r][c+3]], aiColor, humanColor);
+        }
+      }
+
+      // عمودی
+      for (let c = 0; c < COLS; c++) {
+        for (let r = 0; r <= ROWS - 4; r++) {
+          score += evaluateWindow([b[r][c], b[r+1][c], b[r+2][c], b[r+3][c]], aiColor, humanColor);
+        }
+      }
+
+      // قطری نزولی
+      for (let r = 0; r <= ROWS - 4; r++) {
+        for (let c = 0; c <= COLS - 4; c++) {
+          score += evaluateWindow([b[r][c], b[r+1][c+1], b[r+2][c+2], b[r+3][c+3]], aiColor, humanColor);
+        }
+      }
+
+      // قطری صعودی
+      for (let r = 3; r < ROWS; r++) {
+        for (let c = 0; c <= COLS - 4; c++) {
+          score += evaluateWindow([b[r][c], b[r-1][c+1], b[r-2][c+2], b[r-3][c+3]], aiColor, humanColor);
+        }
+      }
+
+      return score;
+    }
+
+    function minimax(b, depth, alpha, beta, maximizingPlayer) {
+      const validCols = getValidColsOnBoard(b);
+      const win = checkWinner(b);
+      const isTerminal = !!(win || isBoardFull(b) || depth === 0);
+
+      if (isTerminal) {
+        if (win) {
+          if (win.color === "blue") return { col: -1, score: 1000000 + depth * 100 };
+          if (win.color === "red") return { col: -1, score: -1000000 - depth * 100 };
+        }
+        if (isBoardFull(b)) return { col: -1, score: 0 };
+        return { col: -1, score: scorePosition(b, "blue", "red") };
+      }
+
+      const order = [3, 2, 4, 1, 5, 0, 6].filter(c => validCols.includes(c));
+
+      if (maximizingPlayer) {
+        let value = -Infinity;
+        let bestCol = order[0];
+        for (const col of order) {
+          const row = getAvailableRowOnBoard(b, col);
+          b[row][col] = "blue";
+          const newScore = minimax(b, depth - 1, alpha, beta, false).score;
+          b[row][col] = null;
+          if (newScore > value) {
+            value = newScore;
+            bestCol = col;
+          }
+          alpha = Math.max(alpha, value);
+          if (alpha >= beta) break;
+        }
+        return { col: bestCol, score: value };
+      } else {
+        let value = Infinity;
+        let bestCol = order[0];
+        for (const col of order) {
+          const row = getAvailableRowOnBoard(b, col);
+          b[row][col] = "red";
+          const newScore = minimax(b, depth - 1, alpha, beta, true).score;
+          b[row][col] = null;
+          if (newScore < value) {
+            value = newScore;
+            bestCol = col;
+          }
+          beta = Math.min(beta, value);
+          if (alpha >= beta) break;
+        }
+        return { col: bestCol, score: value };
+      }
+    }
+
+    function chooseBotColumn() {
+      const validCols = getValidColsOnBoard(board);
+      if (validCols.length === 0) return -1;
+
+      if (botDifficulty === "easy") {
+        // ۷۰٪ تصادفی، ۳۰٪ بررسی برد فوری
+        const winCol = findWinningMove(board, "blue");
+        if (winCol !== -1 && Math.random() < 0.3) return winCol;
+        return validCols[Math.floor(Math.random() * validCols.length)];
+      }
+
+      if (botDifficulty === "medium") {
+        const winCol = findWinningMove(board, "blue");
+        if (winCol !== -1) return winCol;
+        const blockCol = findWinningMove(board, "red");
+        if (blockCol !== -1) return blockCol;
+        return minimax(createEmptyBoard(board), 2, -Infinity, Infinity, true).col;
+      }
+
+      // سطح سخت
+      const winCol = findWinningMove(board, "blue");
+      if (winCol !== -1) return winCol;
+      const blockCol = findWinningMove(board, "red");
+      if (blockCol !== -1) return blockCol;
+      return minimax(createEmptyBoard(board), 5, -Infinity, Infinity, true).col;
+    }
+
     function botPlayTurn() {
       botTimer = null;
       if (gameMode !== "bot" || winner || currentTurn !== "blue") return;
 
-      const validCols = [];
-      for (let c = 0; c < COLS; c++) {
-        if (getAvailableRow(c) !== -1) validCols.push(c);
-      }
-      if (validCols.length === 0) return;
+      const chosenCol = chooseBotColumn();
+      if (chosenCol === -1) return;
 
-      const chosenCol = validCols[Math.floor(Math.random() * validCols.length)];
       const row = getAvailableRow(chosenCol);
       if (row === -1) return;
 
@@ -547,7 +730,8 @@
         const isMyTurn = currentTurn === playerColor;
         infoEl.textContent = `اتاق: ${onlineRoomId} | رنگ شما: ${myLabel} | ${isMyTurn ? "نوبت شماست" : "منتظر حرکت حریف"}`;
       } else if (gameMode === "bot") {
-        infoEl.textContent = currentTurn === "red" ? "نوبت شما (قرمز)" : "ربات در حال فکر کردن...";
+        const diffFa = botDifficulty === "easy" ? "آسان" : botDifficulty === "hard" ? "سخت" : "متوسط";
+        infoEl.textContent = currentTurn === "red" ? `نوبت شما (قرمز) • سطح ربات: ${diffFa}` : `ربات (${diffFa}) در حال فکر کردن...`;
       } else {
         infoEl.textContent = "حالت دونفره حضوری";
       }
